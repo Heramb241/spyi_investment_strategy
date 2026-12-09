@@ -27,7 +27,7 @@ class StoredState:
     paused: bool
 
 
-def ensure_instrument(conn: sqlite3.Connection, settings: Settings) -> int:
+def ensure_instrument(conn: sqlite3.Connection, settings: Settings, now: datetime | None = None) -> int:
     """Create the instrument + strategy_state rows on first run; refuse if identity changed."""
     inst = settings.instrument
     row = conn.execute("SELECT id, isin, currency FROM instruments WHERE ticker = ?", (inst.ticker,)).fetchone()
@@ -39,7 +39,7 @@ def ensure_instrument(conn: sqlite3.Connection, settings: Settings) -> int:
             )
         return row["id"]
 
-    now = utc_now()
+    now = now or utc_now()   # injectable for backtests: the fallback timer starts here
     high = settings.prices.initial_market_high
     with transaction(conn):
         iid = conn.execute(

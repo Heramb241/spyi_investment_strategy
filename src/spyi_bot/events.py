@@ -21,6 +21,7 @@ LOGGER_NAME = "spyi_bot"
 _LEVELS = {"debug": logging.DEBUG, "info": logging.INFO, "warning": logging.WARNING,
            "error": logging.ERROR, "critical": logging.CRITICAL}
 _SECRETS: set[str] = set()
+logging.getLogger(LOGGER_NAME).addHandler(logging.NullHandler())   # no stderr spam when not set up
 _AUTH_PATTERN = re.compile(r"(Basic|Bearer)\s+[A-Za-z0-9+/=._-]{8,}", re.IGNORECASE)
 
 

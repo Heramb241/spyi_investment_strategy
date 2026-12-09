@@ -47,8 +47,10 @@ def test_event_written_to_db_and_json_log(conn, log_file):
 
 
 def test_setup_logging_is_idempotent(tmp_path, log_file):
+    from logging.handlers import RotatingFileHandler
     setup_logging(tmp_path / "logs")
-    assert len(logging.getLogger(LOGGER_NAME).handlers) == 1
+    handlers = logging.getLogger(LOGGER_NAME).handlers
+    assert sum(isinstance(h, RotatingFileHandler) for h in handlers) == 1
 
 
 def test_unknown_severity_rejected(conn):

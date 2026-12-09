@@ -3,6 +3,8 @@
     python -m spyi_bot            # config + credentials
     python -m spyi_bot --config-only
     python -m spyi_bot --probe    # + live read-only Trading 212 check
+    python -m spyi_bot --run      # dry-run loop until Ctrl+C
+    python -m spyi_bot --report   # summary from the database
 """
 
 from __future__ import annotations
@@ -16,9 +18,12 @@ from zoneinfo import ZoneInfo
 from spyi_bot.adapters.t212 import T212Client, T212Error
 from spyi_bot.config import DEFAULT_CONFIG_PATH, ConfigError, Settings, load_settings
 from spyi_bot.credentials import DEFAULT_ENV_PATH, CredentialsError, load_credentials
-from spyi_bot.db import DatabaseError, connect, utc_now
+from spyi_bot.db import DatabaseError, backup, connect, utc_now
 from spyi_bot.db.state_repo import ensure_instrument
+from spyi_bot.events import record_event, register_secret, setup_logging
 from spyi_bot.market import MarketMonitor
+from spyi_bot.reports import summary
+from spyi_bot.runner import AlreadyRunning, Bot, SingleInstanceLock, StopFlag
 
 
 def summarize(s: Settings) -> str:
@@ -51,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--database", type=Path, help="override storage.database_path (tests)")
     parser.add_argument("--probe", action="store_true", help="live read-only Trading 212 check (GET only)")
     parser.add_argument("--poll-once", action="store_true", help="one market-data poll, recorded in the database")
+    parser.add_argument("--run", action="store_true", help="dry-run loop until Ctrl+C")
+    parser.add_argument("--report", action="store_true", help="print the summary report from the database")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         if hasattr(stream, "reconfigure"):
@@ -72,9 +79,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         version = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+        print(f"Database:    {db_path} ({mode}, schema v{version})")
+        if args.report:
+            row = conn.execute("SELECT id FROM instruments WHERE ticker = ?", (settings.instrument.ticker,)).fetchone()
+            print()
+            print(summary(conn, settings, row["id"], utc_now()) if row else "No data recorded yet.")
+            return 0
     finally:
         conn.close()
-    print(f"Database:    {db_path} ({mode}, schema v{version})")
 
     if args.config_only:
         return 0
@@ -89,6 +101,57 @@ def main(argv: list[str] | None = None) -> int:
         return probe(settings, creds)
     if args.poll_once:
         return poll_once(settings, creds, db_path, mode)
+    if args.run:
+        return run(settings, creds, db_path, mode)
+    return 0
+
+
+def run(settings: Settings, creds, db_path: Path, mode: str) -> int:
+    """Dry-run loop until Ctrl+C. One tick per poll interval; quiet ticks print nothing."""
+    for secret in (creds.t212_api_key.get_secret_value(), creds.t212_api_secret.get_secret_value()):
+        register_secret(secret)
+    setup_logging(settings.storage.log_dir)
+    tz = ZoneInfo(settings.prices.display_timezone)
+    client = T212Client(creds.t212_base_url, creds.t212_api_key.get_secret_value(),
+                        creds.t212_api_secret.get_secret_value())
+    stop = StopFlag()
+    try:
+        with SingleInstanceLock(db_path.with_suffix(".lock")):
+            conn = connect(db_path, mode)
+            try:
+                try:
+                    info = client.verify_instrument(settings.instrument.ticker, settings.instrument.isin,
+                                                    settings.instrument.currency)
+                except T212Error as e:
+                    print(f"TRADING 212 ERROR ({type(e).__name__}) — not starting.\n{e}", file=sys.stderr)
+                    return 3
+                iid = ensure_instrument(conn, settings)
+                bot = Bot(conn, settings, client, iid, info.working_schedule_id)
+                record_event(conn, "info", "app", "started", {"mode": mode, "config_hash": settings.config_hash})
+                print(f"Running in {mode.upper()} — polling every {settings.prices.poll_interval_seconds} s. "
+                      "Ctrl+C to stop.")
+                last_backup_day = None
+                while not stop.stopped:
+                    try:
+                        result = bot.tick()
+                    except T212Error as e:   # defensive: adapter errors are normally handled inside tick
+                        record_event(conn, "error", "app", "tick_failed", {"error": str(e)})
+                        result = None
+                    stamp = f"{utc_now().astimezone(tz):%d %b %H:%M}"
+                    for line in (result.interesting() if result else ["tick failed, see log"]):
+                        print(f"{stamp}  {line}")
+                    today = utc_now().astimezone(tz).date()
+                    if last_backup_day != today:
+                        backup(conn, settings.storage.backup_dir)
+                        last_backup_day = today
+                    stop.wait(settings.prices.poll_interval_seconds)
+                record_event(conn, "info", "app", "stopped", {})
+                print("Stopped cleanly.")
+            finally:
+                conn.close()
+    except AlreadyRunning as e:
+        print(f"ALREADY RUNNING — {e}", file=sys.stderr)
+        return 4
     return 0
 
 

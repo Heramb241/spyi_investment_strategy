@@ -55,6 +55,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
    (`evaluate(Snapshot, Settings) -> Evaluation`), `strategy/budget.py` (monthly pots).
 7. Ledger + structured event log. **Done** — `ledger.py`, `events.py`.
 8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
+   **Done** — `runner.py` (`Bot.tick`), `reports.py`, `backtest.py`; results in `docs/backtest_results.md`.
 9. Telegram notifications + allowlisted commands.
 10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
 
@@ -66,7 +67,15 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 .venv/Scripts/python -m spyi_bot                  # validate config + credentials, print summary
 .venv/Scripts/python -m spyi_bot --probe          # + live read-only T212 check (instrument, market, price)
 .venv/Scripts/python -m spyi_bot --poll-once      # one recorded market-data poll (no decisions)
+.venv/Scripts/python -m spyi_bot --run            # dry-run loop until Ctrl+C (single-instance lock)
+.venv/Scripts/python -m spyi_bot --report         # summary report from the database
+.venv/Scripts/python -m spyi_bot.backtest         # synthetic backtest (~2 min); --replay <db> for recorded
 ```
+
+Loop (`src/spyi_bot/runner.py`): `Bot.tick` = month allocation → `MarketMonitor.poll_once` → cash →
+`build_snapshot` (all from DB) → `evaluate` → `apply_evaluation`. Evaluation only when the poll observed
+a price. Daily DB backup in the `--run` loop. Backtests drive the same `Bot` through `PathSource` and a
+fake clock — keep it that way so backtests test the real rules.
 
 Strategy (pure, `src/spyi_bot/strategy/`): `formulas.py` (drawdown, trigger price, rounding),
 `price_validation.py` (open/stale/jump → validity; 'mismatch' = jump guard), `market_high.py`
