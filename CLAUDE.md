@@ -43,7 +43,8 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 ## Milestones
 
 1. Verify Trading 212 API: auth, Invest account, SPYI ticker/currency, position price, cash,
-   history, rate limits, fractional/min order. Write findings to `docs/t212_api_notes.md`.
+   history, rate limits, fractional/min order. Findings: `docs/t212_api_notes.md` (docs part done;
+   key-dependent checks listed there still open).
 2. Project skeleton, config file + validation, `.env` loading.
 3. SQLite schema + migrations.
 4. Read-only broker adapter + external price adapter.

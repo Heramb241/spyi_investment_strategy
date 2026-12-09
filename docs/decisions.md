@@ -81,6 +81,14 @@ The €60/month is split every month:
 | D25 | Runs on the operator's Windows PC (kept on), Python 3.12, PyCharm. |
 | D26 | Telegram: operator creates the bot via @BotFather and provides token + chat ID when milestone 9 starts. |
 
+## Changes after API check (2026-12-09, see `t212_api_notes.md`)
+
+| ID | Decision |
+|---|---|
+| D27 | Trading 212 has no quote endpoint. **T212 position `currentPrice` is the decision price**; external data seeds the 52-week high and cross-checks (overrides D7's source order). |
+| D28 | Market hours come from T212 `/equity/metadata/exchanges` working schedule, not hard-coded (refines D6). |
+| D29 | Orders (v2) are quantity-based: € amount → quantity at decision time; ledger records actual fill cost. |
+
 ## Still open
 
 - Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).
