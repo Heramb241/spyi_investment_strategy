@@ -9,7 +9,7 @@ def test_config_only_prints_summary(tmp_path, capsys):
     assert main(["--config", str(REPO_CONFIG), "--config-only", "--database", str(tmp_path / "t.db")]) == 0
     out = capsys.readouterr().out
     assert "DRY-RUN" in out and "SPYId_EQ" in out and "Config hash:" in out
-    assert "schema v1" in out
+    assert "schema v" in out
 
 
 def test_bad_config_exits_nonzero(tmp_path, capsys):

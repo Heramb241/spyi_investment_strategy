@@ -54,6 +54,18 @@ class MarketSchedule:
             return False                     # unknown event: treat as closed
         return previous.type in OPENING_EVENTS
 
+    def session_start(self, at: datetime) -> datetime | None:
+        """Start of the open session containing `at` (latest OPEN/BREAK_END), or None if not open."""
+        if self.is_open(at) is not True:
+            return None
+        start = None
+        for ev in self.events:
+            if ev.at > at:
+                break
+            if ev.type in OPENING_EVENTS:
+                start = ev.at
+        return start
+
     def unknown_event_types(self) -> set[str]:
         return {e.type for e in self.events} - KNOWN_EVENTS
 

@@ -55,6 +55,7 @@ class InstrumentConfig(_Strict):
 class PricesConfig(_Strict):
     poll_interval_seconds: Annotated[int, Field(ge=30, le=3600)]
     confirmation_polls: Annotated[int, Field(ge=1, le=10)]
+    confirmation_min_gap_seconds: Annotated[int, Field(ge=0)]
     max_jump_pct: Percent
     stale_after_minutes: Annotated[int, Field(ge=1)]
     initial_market_high: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=4)] | None = None
@@ -73,6 +74,8 @@ class PricesConfig(_Strict):
     def _stale_window_exceeds_poll(self) -> "PricesConfig":
         if self.stale_after_minutes * 60 <= self.poll_interval_seconds:
             raise ValueError("stale_after_minutes must be longer than one poll interval")
+        if self.confirmation_min_gap_seconds > self.poll_interval_seconds:
+            raise ValueError("confirmation_min_gap_seconds can't exceed poll_interval_seconds")
         return self
 
 

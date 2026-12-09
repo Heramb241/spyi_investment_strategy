@@ -21,6 +21,7 @@ currency = "EUR"
 [prices]
 poll_interval_seconds = 300           # how often to read the price during market hours
 confirmation_polls = 2                # consecutive valid polls needed before a threshold counts
+confirmation_min_gap_seconds = 240    # confirming polls must be at least this far apart
 max_jump_pct = 3.0                    # bigger move between polls is held until the next poll confirms (D33)
 stale_after_minutes = 60              # unchanged price this long during market hours = stale (D8)
 # Optional starting high (D32): the 52-week high from the Trading 212 app. Leave commented out to

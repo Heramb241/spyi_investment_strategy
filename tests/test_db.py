@@ -7,7 +7,9 @@ from decimal import Decimal
 import pytest
 
 from spyi_bot.db import DatabaseError, backup, connect, transaction, utc_now
-from spyi_bot.db.connection import MIGRATIONS_DIR
+from spyi_bot.db.connection import MIGRATIONS_DIR, discover_migrations
+
+LATEST = len(discover_migrations())
 
 T0 = datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
 
@@ -62,14 +64,14 @@ def test_fresh_database_has_schema(db):
               "decisions", "orders", "executions", "budget_periods", "ledger_entries",
               "system_events", "notification_outbox", "schema_migrations", "db_meta"):
         assert t in tables
-    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 1
+    assert db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == LATEST
     assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
 
 
 def test_reopen_is_idempotent(tmp_path):
     connect(tmp_path / "a.db", "dry_run").close()
     conn = connect(tmp_path / "a.db", "dry_run")
-    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == LATEST
     conn.close()
 
 
@@ -95,20 +97,20 @@ def test_crlf_line_endings_do_not_count_as_edit(tmp_path):
 def test_failing_migration_rolls_back(tmp_path):
     mdir = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, mdir)
-    (mdir / "0002_broken.sql").write_text(
+    (mdir / f"{LATEST + 1:04d}_broken.sql").write_text(
         "CREATE TABLE half_done (x INTEGER);\nTHIS IS NOT SQL;\n", encoding="utf-8")
     with pytest.raises(DatabaseError, match="rolled back"):
         connect(tmp_path / "a.db", "dry_run", mdir)
     raw = sqlite3.connect(tmp_path / "a.db")
     assert raw.execute("SELECT name FROM sqlite_master WHERE name='half_done'").fetchone() is None
-    assert raw.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 1
+    assert raw.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == LATEST
     raw.close()
 
 
 def test_migration_gap_is_refused(tmp_path):
     mdir = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, mdir)
-    (mdir / "0003_skip.sql").write_text("SELECT 1;", encoding="utf-8")
+    (mdir / f"{LATEST + 2:04d}_skip.sql").write_text("SELECT 1;", encoding="utf-8")
     with pytest.raises(DatabaseError, match="without gaps"):
         connect(tmp_path / "a.db", "dry_run", mdir)
 

@@ -17,6 +17,8 @@ from spyi_bot.adapters.t212 import T212Client, T212Error
 from spyi_bot.config import DEFAULT_CONFIG_PATH, ConfigError, Settings, load_settings
 from spyi_bot.credentials import DEFAULT_ENV_PATH, CredentialsError, load_credentials
 from spyi_bot.db import DatabaseError, connect, utc_now
+from spyi_bot.db.state_repo import ensure_instrument
+from spyi_bot.market import MarketMonitor
 
 
 def summarize(s: Settings) -> str:
@@ -48,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config-only", action="store_true", help="skip loading credentials")
     parser.add_argument("--database", type=Path, help="override storage.database_path (tests)")
     parser.add_argument("--probe", action="store_true", help="live read-only Trading 212 check (GET only)")
+    parser.add_argument("--poll-once", action="store_true", help="one market-data poll, recorded in the database")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         if hasattr(stream, "reconfigure"):
@@ -84,7 +87,34 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Telegram:    {'configured' if creds.telegram_configured else 'not configured (milestone 9)'}")
     if args.probe:
         return probe(settings, creds)
+    if args.poll_once:
+        return poll_once(settings, creds, db_path, mode)
     return 0
+
+
+def poll_once(settings: Settings, creds, db_path: Path, mode: str) -> int:
+    """One market-data poll: validate the T212 price, record it, update the high. No decisions yet."""
+    inst = settings.instrument
+    client = T212Client(creds.t212_base_url, creds.t212_api_key.get_secret_value(),
+                        creds.t212_api_secret.get_secret_value())
+    conn = connect(db_path, mode)
+    try:
+        try:
+            info = client.verify_instrument(inst.ticker, inst.isin, inst.currency)
+        except T212Error as e:
+            print(f"TRADING 212 ERROR ({type(e).__name__}) — not polling.\n{e}", file=sys.stderr)
+            return 3
+        iid = ensure_instrument(conn, settings)
+        result = MarketMonitor(conn, client, settings, iid, info.working_schedule_id).poll_once()
+    finally:
+        conn.close()
+    print(f"Poll:        {result.status} — {result.detail}")
+    if result.price is not None:
+        dd = f"{result.drawdown_pct:.2f}%" if result.drawdown_pct is not None else "n/a"
+        print(f"             price {result.price} [{result.validity}], high {result.market_high}, drawdown {dd}")
+    if result.high_event is not None:
+        print(f"             {result.high_event.detail}")
+    return 3 if result.status == "error" else 0
 
 
 def probe(settings: Settings, creds) -> int:

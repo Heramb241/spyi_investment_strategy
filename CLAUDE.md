@@ -50,7 +50,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 2. Project skeleton, config file + validation, `.env` loading. **Done.**
 3. SQLite schema + migrations. **Done.**
 4. Read-only Trading 212 adapter (positions price, cash, schedule, instrument check). **Done.**
-5. Price validation (market hours, staleness, jump guard) and market-high tracking.
+5. Price validation (market hours, staleness, jump guard) and market-high tracking. **Done.**
 6. Pure strategy + two-pot budget logic, with full unit tests.
 7. Ledger + structured event log.
 8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
@@ -64,7 +64,14 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 .venv/Scripts/python -m pytest                    # tests
 .venv/Scripts/python -m spyi_bot                  # validate config + credentials, print summary
 .venv/Scripts/python -m spyi_bot --probe          # + live read-only T212 check (instrument, market, price)
+.venv/Scripts/python -m spyi_bot --poll-once      # one recorded market-data poll (no decisions)
 ```
+
+Strategy (pure, `src/spyi_bot/strategy/`): `formulas.py` (drawdown, trigger price, rounding),
+`price_validation.py` (open/stale/jump → validity; 'mismatch' = jump guard), `market_high.py`
+(N-poll confirmation, min gap, never lowers). Service: `src/spyi_bot/market.py` `MarketMonitor.poll_once`
+(no price call when closed; one transaction per poll; optimistic lock via `db/state_repo.py`).
+`initial_market_high` only applies when the instrument row is first created.
 
 Trading 212 adapter: `src/spyi_bot/adapters/t212.py` — **GET only** (a test fails if POST/PUT/
 PATCH/DELETE or `/orders/` appears). Returns frozen models with Decimal; all failures are `T212Error`
