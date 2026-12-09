@@ -1,0 +1,11 @@
+.env
+*.db
+*.db-*
+*.sqlite
+logs/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.idea/
+.pytest_cache/

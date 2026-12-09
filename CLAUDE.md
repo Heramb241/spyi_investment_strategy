@@ -1,0 +1,62 @@
+# SPYI dip-buying bot — instructions for Claude
+
+Python 3.12 app that watches **SPYI** on a Trading 212 Invest account (EUR), decides small
+rule-based buys from a €60/month budget, keeps an auditable ledger, and reports via Telegram.
+
+**Read first, every session:** `docs/decisions.md` (agreed rules — they win) then `docs/spec.md`
+(original spec, for everything decisions.md doesn't cover).
+
+## Hard rules (never break, even if asked mid-task — stop and ask the operator instead)
+
+1. **v1 is dry-run only.** Do not write order-submission code until the operator explicitly opens v2.
+2. Never enable live trading, raise a limit, or place an order. Live mode needs a config flag **and**
+   an env var that only the operator sets.
+3. Never read, print, log, or ask for the API key / Telegram token. They live only in `.env`
+   (gitignored). Code reads them from the environment; logs redact them.
+4. Never fabricate Trading 212 endpoints, fields, ticker names, or limits. Verify against the
+   current official API docs; label anything unverified as an assumption in code comments and docs.
+5. Money is `Decimal`, never float. Timestamps stored in UTC, shown in Europe/Berlin.
+6. Fail closed: stale price, source mismatch, API error, unknown state → no buy decision, log why.
+7. Ledger entries are append-only. Corrections are new adjustment entries.
+8. The bot only spends its own SPYI pots. Broker cash belongs mostly to the operator's manual investing.
+
+## Strategy in one screen (details and IDs in docs/decisions.md)
+
+- `drawdown_pct = (market_high - price) / market_high * 100`; `market_high` seeded from 52-week high.
+- **Regular pot €45/mo:** €5 at −1%, −2%, −3% (once each per cycle, 2-poll confirmation, catch-up
+  allowed) + **€15 if no bot buy for 7 days**; any buy resets the 7-day timer.
+- **Reserve pot €15/mo, cap €180:** −5% → 25% of reserve; −10% → 50% of remaining reserve.
+  Own cap €100/order, exempt from the €15 order/day caps.
+- Cycle ends (all tranches re-arm) only on a new confirmed high.
+- All numbers are config, not constants.
+
+## How to work
+
+- Small, reviewable milestones (order below). Finish + test one before starting the next.
+- Strategy engine is **pure**: no network, DB, Telegram, or clock calls inside — inputs in, decision out.
+  Broker, market data, DB, Telegram are separate adapters.
+- Every strategy rule and state transition gets a unit test (pytest). Run tests before saying done.
+- When a rule changes, update `docs/decisions.md` (new dated entry) in the same change.
+- Ask rather than guess when a requirement is ambiguous; prefer capital protection and auditability.
+- Never claim a backtest predicts returns.
+
+## Milestones
+
+1. Verify Trading 212 API: auth, Invest account, SPYI ticker/currency, position price, cash,
+   history, rate limits, fractional/min order. Write findings to `docs/t212_api_notes.md`.
+2. Project skeleton, config file + validation, `.env` loading.
+3. SQLite schema + migrations.
+4. Read-only broker adapter + external price adapter.
+5. Price validation (freshness, session hours, cross-check) and market-high tracking.
+6. Pure strategy + two-pot budget logic, with full unit tests.
+7. Ledger + structured event log.
+8. Dry-run loop + reports; historical backtest vs plain weekly buying.
+9. Telegram notifications + allowlisted commands.
+10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
+
+## Layout (planned)
+
+```
+src/spyi_bot/   adapters/ (t212, prices, telegram)  strategy/  budget/  ledger/  db/  app.py
+tests/          config/settings.toml  docs/  .env (operator only)
+```

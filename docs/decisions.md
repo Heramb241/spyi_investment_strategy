@@ -1,0 +1,87 @@
+# Decisions log
+
+Agreed between the operator and Claude on 2026-12-09. **These override `docs/spec.md` wherever they conflict.**
+Every value marked *(config)* lives in the config file and can change without code changes.
+
+## Account and instrument
+
+| ID | Decision |
+|---|---|
+| D1 | Single instrument: **SPYI** (exact Trading 212 ticker to be verified from the API, never guessed). |
+| D2 | Trading 212 **Invest** account, base currency **EUR**. SPYI trades in EUR → no FX conversion expected. Verify the instrument currency from the API at startup; if it is not EUR, block orders. |
+| D3 | Operator already holds 42 SPYI units. The T212 position `currentPrice` is therefore available from day one. |
+| D4 | Operator deposits €180 at the start of each month. **€60/month is allocated to SPYI.** The other €120 is invested manually by the operator and is **outside this system** — the bot must never spend it. |
+| D5 | T212 AutoInvest for SPYI is disabled by the operator. The bot is the only automated SPYI buyer. |
+
+## Prices
+
+| ID | Decision |
+|---|---|
+| D6 | No bid/ask needed. Decisions use **last-price snapshots** polled during Xetra hours (approx. 09:00–17:30 Europe/Berlin, weekdays). *(config: poll interval, session hours)* |
+| D7 | Primary price source: external market data (e.g. Yahoo, SPYI on Xetra, EUR) — also used for history. Secondary: T212 position `currentPrice`. If they differ by more than a tolerance, no order. *(config: tolerance)* |
+| D8 | Freshness: never evaluate outside session hours; treat a price unchanged for too long during session hours as stale. Stale → no order. *(config: staleness window)* |
+| D9 | `market_high` is seeded on first run from the **52-week high** of price history, then only rises with confirmed observations. Never lowered by a purchase. |
+| D10 | `drawdown_pct = (market_high - price) / market_high * 100`. Price above `market_high` = rise → new high, dip cycle closes. Daily % change is reported but never drives buying. |
+| D11 | The logged price is the decision basis only. The ledger records the actual fill price/cost from Trading 212. |
+
+## Budget: two pots (replaces spec §3.1 single budget)
+
+The €60/month is split every month:
+
+| Pot | Monthly | Used for |
+|---|---|---|
+| **Regular pot** | **€45** *(config)* | Small dip tranches + 7-day fallback |
+| **Reserve pot** | **€15** *(config)*, capped at **€180** *(config)* | Steep-dip rule only |
+
+| ID | Decision |
+|---|---|
+| D12 | Pots never borrow from each other. An empty pot means the buy is skipped and logged with the reason. |
+| D13 | Reserve above its €180 cap is not added to the reserve; the excess is reported as unallocated. |
+| D14 | Unspent regular-pot money at month end **stays in the regular pot** (no transfer to reserve). Decided 2026-12-09. Regular pot capped at **€90** *(config)*; excess reported as unallocated, not added. |
+| D15 | Local pot balances are the real spending limit. Broker free cash is a secondary check: if broker cash < order amount, skip (operator's manual buys can reduce it at any time). |
+
+## Buying rules
+
+**Small dip tranches** (regular pot), once each per dip cycle, confirmed on 2 consecutive valid polls:
+
+| Drawdown from `market_high` | Buy *(config)* |
+|---|---|
+| ≥ 1% | €5 |
+| ≥ 2% | €5 more |
+| ≥ 3% | €5 more |
+
+**7-day fallback** (regular pot) — replaces spec §3.2 monthly scheduled buy and §3.6:
+
+| ID | Decision |
+|---|---|
+| D16 | If no SPYI purchase by the bot has executed for **7 days** *(config)*, buy **€15** *(config)*. |
+| D17 | **Any** bot purchase (dip tranche, steep-dip, or fallback) resets the 7-day timer to zero. |
+| D18 | Fallback needs regular-pot budget and the normal freshness/session checks. In a 31-day month the 4th fallback will usually be skipped (pot exhausted) — expected. |
+| D19 | The spec's separate €15 monthly scheduled buy on the 5th is **dropped** (fallback covers it). |
+
+**Steep-dip rule** (reserve pot), once each per dip cycle:
+
+| Drawdown | Buy *(config)* |
+|---|---|
+| ≥ 5% | 25% of reserve balance at that moment |
+| ≥ 10% | 50% of the reserve balance remaining at that moment |
+
+| ID | Decision |
+|---|---|
+| D20 | Both steep tranches re-arm only after a new confirmed `market_high`. |
+| D21 | Steep-dip orders are **exempt from the €15 per-order and €15 per-day caps**; they have their own hard cap of **€100 per order** *(config)*. |
+| D22 | Skipped small tranches (e.g. price jumps from −0.5% to −3.2% inside the 12 h spacing): **catch up later**, each only if price is still at or below its threshold when it fires. |
+
+## Scope and safety
+
+| ID | Decision |
+|---|---|
+| D23 | **v1 = dry-run only. No order-submission code exists in v1.** Real orders are v2, after the operator reviews dry-run results. |
+| D24 | The API key lives only in `.env` (gitignored), entered by the operator. v1 uses a **read-only** key. |
+| D25 | Runs on the operator's Windows PC (kept on), Python 3.12, PyCharm. |
+| D26 | Telegram: operator creates the bot via @BotFather and provides token + chat ID when milestone 9 starts. |
+
+## Still open
+
+- Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).
+- Long bear market: is €15 of small tranches per cycle + reserve enough? Revisit after backtest.
