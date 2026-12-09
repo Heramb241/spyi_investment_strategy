@@ -45,7 +45,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 1. Verify Trading 212 API: auth, Invest account, SPYI ticker/currency, position price, cash,
    history, rate limits, fractional/min order. **Done** — `docs/t212_api_notes.md`. Instrument is
    `SPYId_EQ` / ISIN `IE00B3YLTY66` (D30). Small follow-ups listed under "Still open" there.
-2. Project skeleton, config file + validation, `.env` loading.
+2. Project skeleton, config file + validation, `.env` loading. **Done.**
 3. SQLite schema + migrations.
 4. Read-only broker adapter + external price adapter.
 5. Price validation (freshness, session hours, cross-check) and market-high tracking.
@@ -54,6 +54,17 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 8. Dry-run loop + reports; historical backtest vs plain weekly buying.
 9. Telegram notifications + allowlisted commands.
 10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
+
+## Commands (from project root, venv in `.venv`)
+
+```
+.venv/Scripts/python -m pip install -e ".[dev]"   # setup
+.venv/Scripts/python -m pytest                    # tests
+.venv/Scripts/python -m spyi_bot                  # validate config + credentials, print summary
+```
+
+Config: `config/settings.toml` (TOML floats parsed as Decimal; unknown keys rejected; v1 refuses
+live mode). Loader: `src/spyi_bot/config.py`. Secrets: `src/spyi_bot/credentials.py` (SecretStr).
 
 ## Layout (planned)
 

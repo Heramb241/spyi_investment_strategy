@@ -1,0 +1,60 @@
+# SPYI bot configuration. All strategy numbers live here (see docs/decisions.md for the "why").
+# Money values are euros, parsed as exact decimals. Unknown keys are rejected at startup.
+# Changing any value changes the config hash recorded with every decision.
+
+[mode]
+# v1 is dry-run only (D23). The loader refuses dry_run = false or live_trading = true.
+dry_run = true
+live_trading = false
+
+[instrument]
+# Pinned by ticker + ISIN + currency (D30). Never look up by shortName "SPYI".
+ticker = "SPYId_EQ"
+isin = "IE00B3YLTY66"
+currency = "EUR"
+
+[prices]
+poll_interval_seconds = 300           # how often to read the price during market hours
+confirmation_polls = 2                # consecutive valid polls needed before a threshold counts
+max_external_deviation_pct = 1.0      # T212 vs external price; larger gap = no decision (D7, D27)
+stale_after_minutes = 60              # unchanged price this long during market hours = suspect (D8)
+high_seed_lookback_days = 365         # market_high seeded from this window's high (D9)
+display_timezone = "Europe/Berlin"
+
+[budget]
+# The monthly SPYI allocation is split into two pots that never borrow from each other (D12).
+monthly_allocation = 60
+regular_monthly = 45
+reserve_monthly = 15
+regular_cap = 90                      # carry-over cap for the regular pot (D14)
+reserve_cap = 180                     # carry-over cap for the reserve pot (D13)
+
+[limits]
+# Apply to regular-pot buys (small dips + fallback).
+max_order = 15
+max_daily = 15
+min_spacing_hours = 12
+
+[small_dips]
+# Regular pot. Each tranche fires once per dip cycle (D16-D22).
+catch_up = true                       # skipped tranches may fire later if price still at/below threshold
+max_spend_per_cycle = 15
+tranches = [
+    { drawdown_pct = 1, amount = 5 },
+    { drawdown_pct = 2, amount = 5 },
+    { drawdown_pct = 3, amount = 5 },
+]
+
+[fallback]
+# Regular pot. Buy if no bot purchase executed for this many days; any buy resets the timer.
+enabled = true
+days_without_buy = 7
+amount = 15
+
+[steep_dips]
+# Reserve pot. Fraction is of the reserve balance at the moment the tranche fires (D20-D21).
+max_order = 100
+tranches = [
+    { drawdown_pct = 5, reserve_fraction = 0.25 },
+    { drawdown_pct = 10, reserve_fraction = 0.50 },
+]
