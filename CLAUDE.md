@@ -72,6 +72,8 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 .venv/Scripts/python -m spyi_bot --report         # summary report from the database
 .venv/Scripts/python -m spyi_bot.backtest         # synthetic backtest (~2 min); --replay <db> for recorded
 .venv/Scripts/python -m spyi_bot --telegram-setup # list chat/user IDs that messaged the bot
+.venv/Scripts/python -m spyi_bot --session        # today's market session only, exits after close (D50)
+powershell -ExecutionPolicy Bypass -File scripts\install_schedule.ps1   # operator runs: weekday auto-start task
 ```
 
 Telegram: messages go through `notification_outbox` (unique `dedup_key`) and `flush()` with backoff;

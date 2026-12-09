@@ -163,12 +163,14 @@ class TelegramLink:
             record_event(self.conn, "warning", "telegram", event_type, {"error": str(e)})
 
 
-def maybe_daily_summary(conn: sqlite3.Connection, settings: Settings, instrument_id: int, now: datetime) -> bool:
-    """Queue today's summary once, after the configured local time on weekdays."""
+def maybe_daily_summary(conn: sqlite3.Connection, settings: Settings, instrument_id: int, now: datetime,
+                        force: bool = False) -> bool:
+    """Queue today's summary once, after the configured local time on weekdays.
+    force=True (end of a --session day) sends it now even if that time hasn't come yet."""
     tz = ZoneInfo(settings.prices.display_timezone)
     local = now.astimezone(tz)
     hh, mm = (int(x) for x in settings.telegram.daily_summary_time.split(":"))
-    if local.weekday() >= 5 or local.time() < time(hh, mm):
+    if not force and (local.weekday() >= 5 or local.time() < time(hh, mm)):
         return False
     return enqueue(conn, f"daily:{local.date().isoformat()}",
                    "🗒 Daily summary\n\n" + summary(conn, settings, instrument_id, now), now=now)

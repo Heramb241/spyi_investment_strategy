@@ -129,6 +129,13 @@ The €60/month is split every month:
 | D48 | `/resume` needs `/confirm <6-digit code>` within 5 min; one attempt per code. `/pause` and `/kill` act immediately. `/dryrun` only reports the mode. |
 | D49 | Commands are answered through the same outbox; replies may wait up to ~10 s (long polling between ticks). |
 
+## Automatic daily sessions (2026-12-09, branch feature/auto-session)
+
+| ID | Decision |
+|---|---|
+| D50 | Operator chose "stop after close". `--session` reads today's session from the T212 exchange schedule (holidays, half-days, DST included): no session today → one Telegram line, exit 0; before the open → wait (commands answered); after the close → exit quietly; schedule unreadable or unclear → no run, exit 3. It exits `session.exit_after_close_minutes` (20) after the close, sending the daily summary first even on early closes. The market close is not a `/pause` (no confirmation code needed each morning). |
+| D51 | Windows Task Scheduler starts it (`scripts/install_schedule.ps1`, run by the operator): weekdays 08:50 local time plus at logon, start when available, ignore a second instance, optional wake from sleep. `scripts/run_session.ps1` retries exit code 3 up to 3 times, 5 min apart, and writes `logs/session-<date>.txt`. Telegram commands sent while the bot is stopped are answered at the next start; unconfirmed `/resume` codes expire. |
+
 ## Still open
 
 - Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).

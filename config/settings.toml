@@ -18,6 +18,11 @@ log_dir = "logs"                      # rotating JSON-lines event log (the datab
 daily_summary_time = "17:45"
 resume_confirmation_minutes = 5       # /resume must be confirmed with a code within this time
 
+[session]
+# --session (started by Task Scheduler): run only if the exchange has a session today and exit
+# this many minutes after the close. The daily summary is always sent before exiting.
+exit_after_close_minutes = 20
+
 [instrument]
 # Pinned by ticker + ISIN + currency (D30). Never look up by shortName "SPYI".
 ticker = "SPYId_EQ"
