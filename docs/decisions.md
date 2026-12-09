@@ -108,7 +108,7 @@ The €60/month is split every month:
 | D37 | **At most one purchase per poll.** Candidates in priority order: steep dip → small dip → 7-day fallback; the first that passes every check is approved. |
 | D38 | Only the **lowest unfired** tranche of each kind is a candidate (catch-up, D22). The `catch_up` config switch was removed: catch-up is always on. |
 | D39 | Amounts are never shrunk to fit a pot or limit; the decision is rejected instead (spec §3.8). |
-| D40 | Steep buys keep the 12 h spacing **against other steep buys only** (conservative default; regular-pot spacing doesn't apply to them, D21). *Operator may change.* |
+| D40 | Steep buys keep the 12 h spacing **against other steep buys only** (regular-pot spacing doesn't apply to them, D21). **Confirmed by operator 2026-12-09.** |
 | D41 | Fallback needs a valid price and an open market but no confirmation. Its timer starts at the bot's start if it has never bought. |
 | D42 | A rejected candidate is still returned with every check and the failing reason, for the decision log. |
 
