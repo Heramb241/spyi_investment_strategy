@@ -22,7 +22,9 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 
 ## Strategy in one screen (details and IDs in docs/decisions.md)
 
-- `drawdown_pct = (market_high - price) / market_high * 100`; `market_high` seeded from 52-week high.
+- **Data: Trading 212 API + Telegram only. No external price sources (D31).** Exact formulas: `docs/formulas.md`.
+- `drawdown_pct = (market_high - price) / market_high * 100`; `market_high` starts from optional
+  `initial_market_high` (operator-typed) or the first valid T212 price, rises only on N-poll confirmation.
 - **Regular pot €45/mo:** €5 at −1%, −2%, −3% (once each per cycle, 2-poll confirmation, catch-up
   allowed) + **€15 if no bot buy for 7 days**; any buy resets the 7-day timer.
 - **Reserve pot €15/mo, cap €180:** −5% → 25% of reserve; −10% → 50% of remaining reserve.
@@ -47,11 +49,11 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
    `SPYId_EQ` / ISIN `IE00B3YLTY66` (D30). Small follow-ups listed under "Still open" there.
 2. Project skeleton, config file + validation, `.env` loading. **Done.**
 3. SQLite schema + migrations. **Done.**
-4. Read-only broker adapter + external price adapter.
-5. Price validation (freshness, session hours, cross-check) and market-high tracking.
+4. Read-only Trading 212 adapter (positions price, cash, schedule, instrument check).
+5. Price validation (market hours, staleness, jump guard) and market-high tracking.
 6. Pure strategy + two-pot budget logic, with full unit tests.
 7. Ledger + structured event log.
-8. Dry-run loop + reports; historical backtest vs plain weekly buying.
+8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
 9. Telegram notifications + allowlisted commands.
 10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
 
@@ -76,6 +78,6 @@ in Python. Ledger, decisions, executions, cycle_tranches are append-only (trigge
 ## Layout (planned)
 
 ```
-src/spyi_bot/   adapters/ (t212, prices, telegram)  strategy/  budget/  ledger/  db/  app.py
+src/spyi_bot/   adapters/ (t212, telegram)  strategy/  budget/  ledger/  db/  app.py
 tests/          config/settings.toml  docs/  .env (operator only)
 ```

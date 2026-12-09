@@ -27,7 +27,7 @@ def test_money_and_percent_are_decimal_not_float(base_text):
     values = [
         s.budget.monthly_allocation,
         s.small_dips.tranches[0].amount,
-        s.prices.max_external_deviation_pct,
+        s.prices.max_jump_pct,
         s.steep_dips.tranches[0].reserve_fraction,
     ]
     assert all(isinstance(v, Decimal) for v in values)
@@ -70,6 +70,20 @@ def test_contradictory_or_unknown_settings(base_text, old, new, message):
         parse_settings(text)
         return
     with pytest.raises(ConfigError, match=message):
+        parse_settings(text)
+
+
+def test_initial_market_high_is_optional_decimal(base_text):
+    assert parse_settings(base_text).prices.initial_market_high is None
+    s = parse_settings(base_text.replace("# initial_market_high = 11.80", "initial_market_high = 11.80"))
+    assert s.prices.initial_market_high == Decimal("11.80")
+    with pytest.raises(ConfigError, match="initial_market_high"):
+        parse_settings(base_text.replace("# initial_market_high = 11.80", "initial_market_high = -1"))
+
+
+def test_external_price_settings_no_longer_accepted(base_text):
+    text = base_text.replace("max_jump_pct = 3.0", "max_jump_pct = 3.0\nmax_external_deviation_pct = 1.0")
+    with pytest.raises(ConfigError, match="max_external_deviation_pct"):
         parse_settings(text)
 
 

@@ -55,9 +55,9 @@ class InstrumentConfig(_Strict):
 class PricesConfig(_Strict):
     poll_interval_seconds: Annotated[int, Field(ge=30, le=3600)]
     confirmation_polls: Annotated[int, Field(ge=1, le=10)]
-    max_external_deviation_pct: Percent
+    max_jump_pct: Percent
     stale_after_minutes: Annotated[int, Field(ge=1)]
-    high_seed_lookback_days: Annotated[int, Field(ge=1, le=3650)]
+    initial_market_high: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=4)] | None = None
     display_timezone: str
 
     @field_validator("display_timezone")

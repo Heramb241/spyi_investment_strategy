@@ -90,6 +90,17 @@ The €60/month is split every month:
 | D29 | Orders (v2) are quantity-based: € amount → quantity at decision time; ledger records actual fill cost. |
 | D30 | Instrument is pinned by **ticker `SPYId_EQ` + ISIN `IE00B3YLTY66` + currency EUR**. At startup all three must match the API, else block. Another ETF shares shortName "SPYI" (`SPYIl_EQ`, GBX) — never look up by shortName. |
 
+## Trading 212 only (2026-12-09, formulas in `formulas.md`)
+
+| ID | Decision |
+|---|---|
+| D31 | **Only the Trading 212 API and Telegram.** No Yahoo or other price source. Overrides D7 (cross-check) and D27's external part. |
+| D32 | `market_high` start: optional `prices.initial_market_high` typed by the operator (from the T212 app's 52-week high); otherwise the first valid observed price. Overrides D9's history seed. |
+| D33 | Price validity without a second source: market open per T212 schedule, stale if unchanged for `stale_after_minutes`, **jump guard** (move > `max_jump_pct` between polls is held until the next poll confirms it), N-poll confirmation. |
+| D34 | New highs are confirmed on N polls and set to the lowest of the confirming prices. |
+| D35 | Money rounds down to cents. |
+| D36 | Historical backtest (spec stage 2) uses the bot's own recorded prices plus synthetic scenarios (crash, rally, chop), since T212 has no price history. |
+
 ## Still open
 
 - Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).

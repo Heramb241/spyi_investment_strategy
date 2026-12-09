@@ -21,9 +21,11 @@ currency = "EUR"
 [prices]
 poll_interval_seconds = 300           # how often to read the price during market hours
 confirmation_polls = 2                # consecutive valid polls needed before a threshold counts
-max_external_deviation_pct = 1.0      # T212 vs external price; larger gap = no decision (D7, D27)
-stale_after_minutes = 60              # unchanged price this long during market hours = suspect (D8)
-high_seed_lookback_days = 365         # market_high seeded from this window's high (D9)
+max_jump_pct = 3.0                    # bigger move between polls is held until the next poll confirms (D33)
+stale_after_minutes = 60              # unchanged price this long during market hours = stale (D8)
+# Optional starting high (D32): the 52-week high from the Trading 212 app. Leave commented out to
+# start from the first observed price.
+# initial_market_high = 11.80
 display_timezone = "Europe/Berlin"
 
 [budget]
