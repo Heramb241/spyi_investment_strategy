@@ -95,7 +95,7 @@ The €60/month is split every month:
 | ID | Decision |
 |---|---|
 | D31 | **Only the Trading 212 API and Telegram.** No Yahoo or other price source. Overrides D7 (cross-check) and D27's external part. |
-| D32 | `market_high` start: optional `prices.initial_market_high` typed by the operator (from the T212 app's 52-week high); otherwise the first valid observed price. Overrides D9's history seed. |
+| D32 | `market_high` start: optional `prices.initial_market_high` typed by the operator (from the T212 app's 52-week high); otherwise the first valid observed price. Overrides D9's history seed. **Operator's choice (2026-12-09): no initial high — start from the first valid price.** |
 | D33 | Price validity without a second source: market open per T212 schedule, stale if unchanged for `stale_after_minutes`, **jump guard** (move > `max_jump_pct` between polls is held until the next poll confirms it), N-poll confirmation. |
 | D34 | New highs are confirmed on N polls and set to the lowest of the confirming prices. |
 | D35 | Money rounds down to cents. |
