@@ -49,7 +49,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
    `SPYId_EQ` / ISIN `IE00B3YLTY66` (D30). Small follow-ups listed under "Still open" there.
 2. Project skeleton, config file + validation, `.env` loading. **Done.**
 3. SQLite schema + migrations. **Done.**
-4. Read-only Trading 212 adapter (positions price, cash, schedule, instrument check).
+4. Read-only Trading 212 adapter (positions price, cash, schedule, instrument check). **Done.**
 5. Price validation (market hours, staleness, jump guard) and market-high tracking.
 6. Pure strategy + two-pot budget logic, with full unit tests.
 7. Ledger + structured event log.
@@ -63,7 +63,13 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 .venv/Scripts/python -m pip install -e ".[dev]"   # setup
 .venv/Scripts/python -m pytest                    # tests
 .venv/Scripts/python -m spyi_bot                  # validate config + credentials, print summary
+.venv/Scripts/python -m spyi_bot --probe          # + live read-only T212 check (instrument, market, price)
 ```
+
+Trading 212 adapter: `src/spyi_bot/adapters/t212.py` — **GET only** (a test fails if POST/PUT/
+PATCH/DELETE or `/orders/` appears). Returns frozen models with Decimal; all failures are `T212Error`
+subclasses → treat as unknown state, no decision. Tests use a fake transport + fake clock; never
+hit the real API in tests. Market hours: `adapters/schedule.py` (`is_open` → True/False/None).
 
 Config: `config/settings.toml` (TOML floats parsed as Decimal; unknown keys rejected; v1 refuses
 live mode). Loader: `src/spyi_bot/config.py`. Secrets: `src/spyi_bot/credentials.py` (SecretStr).

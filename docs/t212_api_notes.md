@@ -53,7 +53,7 @@ Rate limits are **per account**. Headers: `x-ratelimit-limit`, `-period`, `-rema
    intent + order history lookup, since there is no client order ID.
 5. **Fees:** read from `fill.walletImpact.taxes[]`.
 
-## Verified with the operator's key (2026-12-09, `scripts/check_t212.py`, live, read-only)
+## Verified with the operator's key (2026-12-09, `scripts/check_t212.py`, since replaced by `python -m spyi_bot --probe`, live, read-only)
 
 | Item | Result |
 |---|---|

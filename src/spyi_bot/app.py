@@ -2,6 +2,7 @@
 
     python -m spyi_bot            # config + credentials
     python -m spyi_bot --config-only
+    python -m spyi_bot --probe    # + live read-only Trading 212 check
 """
 
 from __future__ import annotations
@@ -10,10 +11,12 @@ import argparse
 import sqlite3
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from spyi_bot.adapters.t212 import T212Client, T212Error
 from spyi_bot.config import DEFAULT_CONFIG_PATH, ConfigError, Settings, load_settings
 from spyi_bot.credentials import DEFAULT_ENV_PATH, CredentialsError, load_credentials
-from spyi_bot.db import DatabaseError, connect
+from spyi_bot.db import DatabaseError, connect, utc_now
 
 
 def summarize(s: Settings) -> str:
@@ -44,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_PATH)
     parser.add_argument("--config-only", action="store_true", help="skip loading credentials")
     parser.add_argument("--database", type=Path, help="override storage.database_path (tests)")
+    parser.add_argument("--probe", action="store_true", help="live read-only Trading 212 check (GET only)")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         if hasattr(stream, "reconfigure"):
@@ -78,6 +82,39 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(f"Trading 212: {creds.t212_env} ({creds.t212_base_url}), key loaded")
     print(f"Telegram:    {'configured' if creds.telegram_configured else 'not configured (milestone 9)'}")
+    if args.probe:
+        return probe(settings, creds)
+    return 0
+
+
+def probe(settings: Settings, creds) -> int:
+    """Live read-only check: instrument identity, schedule, price, cash. GET requests only."""
+    inst = settings.instrument
+    client = T212Client(
+        creds.t212_base_url,
+        creds.t212_api_key.get_secret_value(),
+        creds.t212_api_secret.get_secret_value(),
+    )
+    tz = ZoneInfo(settings.prices.display_timezone)
+    try:
+        info = client.verify_instrument(inst.ticker, inst.isin, inst.currency)
+        print(f"Instrument:  OK — {info.name} ({info.ticker}, {info.isin}, {info.currency})")
+        schedule = client.get_schedule(info.working_schedule_id)
+        now = utc_now()
+        state = {True: "OPEN", False: "closed", None: "UNKNOWN (fail closed)"}[schedule.is_open(now)]
+        nxt = schedule.next_open(now)
+        nxt_txt = f", next open {nxt.astimezone(tz):%a %d %b %H:%M}" if nxt else ""
+        print(f"Market:      {schedule.exchange} is {state}{nxt_txt}")
+        if schedule.unknown_event_types():
+            print(f"             unknown schedule event types: {sorted(schedule.unknown_event_types())}")
+        price = client.get_position_price(inst.ticker, inst.currency)
+        print(f"Price:       {price.price} {price.currency} (holding {price.quantity}) "
+              f"at {price.received_at.astimezone(tz):%H:%M:%S}")
+        cash = client.get_cash(inst.currency)
+        print(f"Cash:        readable ({cash.currency}); amount not printed")
+    except T212Error as e:
+        print(f"TRADING 212 ERROR ({type(e).__name__}) — no decisions possible.\n{e}", file=sys.stderr)
+        return 3
     return 0
 
 
