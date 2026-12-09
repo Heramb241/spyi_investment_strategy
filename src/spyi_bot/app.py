@@ -12,40 +12,22 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from spyi_bot.adapters.t212 import T212Client, T212Error
+from spyi_bot.adapters.telegram import TelegramClient, TelegramError
+from spyi_bot.commands import CommandHandler
+from spyi_bot.notifications import TelegramLink, enqueue, maybe_daily_summary, notify_tick
 from spyi_bot.config import DEFAULT_CONFIG_PATH, ConfigError, Settings, load_settings
 from spyi_bot.credentials import DEFAULT_ENV_PATH, CredentialsError, load_credentials
 from spyi_bot.db import DatabaseError, backup, connect, utc_now
 from spyi_bot.db.state_repo import ensure_instrument
 from spyi_bot.events import record_event, register_secret, setup_logging
 from spyi_bot.market import MarketMonitor
-from spyi_bot.reports import summary
+from spyi_bot.reports import config_summary, summary
 from spyi_bot.runner import AlreadyRunning, Bot, SingleInstanceLock, StopFlag
-
-
-def summarize(s: Settings) -> str:
-    small = ", ".join(f"-{t.drawdown_pct}%→€{t.amount}" for t in s.small_dips.tranches)
-    steep = ", ".join(f"-{t.drawdown_pct}%→{(t.reserve_fraction * 100).normalize():f}% of reserve" for t in s.steep_dips.tranches)
-    fb = (
-        f"€{s.fallback.amount} after {s.fallback.days_without_buy} days without a buy"
-        if s.fallback.enabled else "disabled"
-    )
-    return "\n".join([
-        f"Mode:        {'DRY-RUN' if s.mode.dry_run else 'LIVE'}",
-        f"Instrument:  {s.instrument.ticker} / {s.instrument.isin} ({s.instrument.currency})",
-        f"Budget:      €{s.budget.monthly_allocation}/month = regular €{s.budget.regular_monthly} "
-        f"(cap €{s.budget.regular_cap}) + reserve €{s.budget.reserve_monthly} (cap €{s.budget.reserve_cap})",
-        f"Small dips:  {small} (max €{s.small_dips.max_spend_per_cycle}/cycle)",
-        f"Fallback:    {fb}",
-        f"Steep dips:  {steep} (max €{s.steep_dips.max_order}/order)",
-        f"Limits:      €{s.limits.max_order}/order, €{s.limits.max_daily}/day, "
-        f"{s.limits.min_spacing_hours} h spacing",
-        f"Polling:     every {s.prices.poll_interval_seconds} s, {s.prices.confirmation_polls}-poll confirmation",
-        f"Config hash: {s.config_hash}",
-    ])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--poll-once", action="store_true", help="one market-data poll, recorded in the database")
     parser.add_argument("--run", action="store_true", help="dry-run loop until Ctrl+C")
     parser.add_argument("--report", action="store_true", help="print the summary report from the database")
+    parser.add_argument("--telegram-setup", action="store_true", help="show chat IDs that messaged the bot")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         if hasattr(stream, "reconfigure"):
@@ -68,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as e:
         print(f"CONFIG ERROR — bot will not start.\n{e}", file=sys.stderr)
         return 2
-    print(summarize(settings))
+    print(config_summary(settings))
 
     mode = "dry_run" if settings.mode.dry_run else "live"
     db_path = args.database or settings.storage.database_path
@@ -96,13 +79,47 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CREDENTIALS ERROR — bot will not start.\n{e}", file=sys.stderr)
         return 2
     print(f"Trading 212: {creds.t212_env} ({creds.t212_base_url}), key loaded")
-    print(f"Telegram:    {'configured' if creds.telegram_configured else 'not configured (milestone 9)'}")
+    print(f"Telegram:    {'configured' if creds.telegram_configured else 'not configured (see .env.example)'}")
     if args.probe:
         return probe(settings, creds)
     if args.poll_once:
         return poll_once(settings, creds, db_path, mode)
     if args.run:
         return run(settings, creds, db_path, mode)
+    if args.telegram_setup:
+        return telegram_setup(creds)
+    return 0
+
+
+def make_telegram_link(conn, settings: Settings, creds, instrument_id: int) -> TelegramLink | None:
+    if not creds.telegram_configured:
+        return None
+    token = creds.telegram_bot_token.get_secret_value()
+    register_secret(token)
+    chat_id = int(creds.telegram_chat_id)
+    user_id = int(creds.telegram_allowed_user_id or creds.telegram_chat_id)
+    handler = CommandHandler(conn, settings, instrument_id, chat_id, user_id)
+    return TelegramLink(conn, TelegramClient(token), handler, str(chat_id))
+
+
+def telegram_setup(creds) -> int:
+    """Show chat/user IDs of recent messages to the bot, so the operator can fill TELEGRAM_CHAT_ID."""
+    if creds.telegram_bot_token is None:
+        print("Put TELEGRAM_BOT_TOKEN in .env first (from @BotFather).", file=sys.stderr)
+        return 2
+    client = TelegramClient(creds.telegram_bot_token.get_secret_value())
+    try:
+        messages = client.get_updates(None, 0)
+    except TelegramError as e:
+        print(f"TELEGRAM ERROR — {e}", file=sys.stderr)
+        return 3
+    seen = {(m.chat_id, m.user_id) for m in messages if m.chat_id}
+    if not seen:
+        print("No messages found. Open your bot in Telegram, send it /start, then run this again.")
+        return 1
+    for chat_id, user_id in sorted(seen):
+        print(f"chat id {chat_id}   user id {user_id}")
+    print("Put your chat id in .env as TELEGRAM_CHAT_ID (for a private chat it equals your user id).")
     return 0
 
 
@@ -127,25 +144,49 @@ def run(settings: Settings, creds, db_path: Path, mode: str) -> int:
                     return 3
                 iid = ensure_instrument(conn, settings)
                 bot = Bot(conn, settings, client, iid, info.working_schedule_id)
+                link = make_telegram_link(conn, settings, creds, iid)
                 record_event(conn, "info", "app", "started", {"mode": mode, "config_hash": settings.config_hash})
+                started = f"▶️ SPYI bot started in {mode.upper()} mode (config {settings.config_hash})."
+                if link:
+                    enqueue(conn, f"started:{utc_now().isoformat()}", started)
+                    link.flush()
                 print(f"Running in {mode.upper()} — polling every {settings.prices.poll_interval_seconds} s. "
-                      "Ctrl+C to stop.")
+                      f"Telegram {'on' if link else 'off'}. Ctrl+C to stop.")
                 last_backup_day = None
+                interval = settings.prices.poll_interval_seconds
+                next_tick = time.monotonic()
                 while not stop.stopped:
-                    try:
-                        result = bot.tick()
-                    except T212Error as e:   # defensive: adapter errors are normally handled inside tick
-                        record_event(conn, "error", "app", "tick_failed", {"error": str(e)})
-                        result = None
-                    stamp = f"{utc_now().astimezone(tz):%d %b %H:%M}"
-                    for line in (result.interesting() if result else ["tick failed, see log"]):
-                        print(f"{stamp}  {line}")
-                    today = utc_now().astimezone(tz).date()
-                    if last_backup_day != today:
-                        backup(conn, settings.storage.backup_dir)
-                        last_backup_day = today
-                    stop.wait(settings.prices.poll_interval_seconds)
+                    if time.monotonic() >= next_tick:
+                        next_tick = time.monotonic() + interval
+                        try:
+                            result = bot.tick()
+                        except T212Error as e:   # defensive: adapter errors are normally handled in tick
+                            record_event(conn, "error", "app", "tick_failed", {"error": str(e)})
+                            result = None
+                        now = utc_now()
+                        stamp = f"{now.astimezone(tz):%d %b %H:%M}"
+                        for line in (result.interesting() if result else ["tick failed, see log"]):
+                            print(f"{stamp}  {line}")
+                        if link:
+                            if result:
+                                notify_tick(conn, result, now)
+                            maybe_daily_summary(conn, settings, iid, now)
+                            link.flush()
+                        today = now.astimezone(tz).date()
+                        if last_backup_day != today:
+                            backup(conn, settings.storage.backup_dir)
+                            last_backup_day = today
+                    remaining = max(0.0, next_tick - time.monotonic())
+                    if link:
+                        # Long-poll for commands while waiting; short timeout keeps Ctrl+C responsive.
+                        if not link.poll_commands(int(min(10, remaining))):
+                            stop.wait(min(10, remaining))
+                    else:
+                        stop.wait(remaining)
                 record_event(conn, "info", "app", "stopped", {})
+                if link:
+                    enqueue(conn, f"stopped:{utc_now().isoformat()}", "⏹ SPYI bot stopped.")
+                    link.flush()
                 print("Stopped cleanly.")
             finally:
                 conn.close()

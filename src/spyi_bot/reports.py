@@ -100,3 +100,25 @@ def summary(conn: sqlite3.Connection, settings: Settings, instrument_id: int, no
         lines.append("Last 24 h warnings: " + ", ".join(f"{r['event_type']} ×{r['n']}" for r in problems))
     lines.append("Reconciliation: not applicable in dry-run")
     return "\n".join(lines)
+
+
+def config_summary(s: Settings) -> str:
+    small = ", ".join(f"-{t.drawdown_pct}%→€{t.amount}" for t in s.small_dips.tranches)
+    steep = ", ".join(f"-{t.drawdown_pct}%→{(t.reserve_fraction * 100).normalize():f}% of reserve" for t in s.steep_dips.tranches)
+    fb = (
+        f"€{s.fallback.amount} after {s.fallback.days_without_buy} days without a buy"
+        if s.fallback.enabled else "disabled"
+    )
+    return "\n".join([
+        f"Mode:        {'DRY-RUN' if s.mode.dry_run else 'LIVE'}",
+        f"Instrument:  {s.instrument.ticker} / {s.instrument.isin} ({s.instrument.currency})",
+        f"Budget:      €{s.budget.monthly_allocation}/month = regular €{s.budget.regular_monthly} "
+        f"(cap €{s.budget.regular_cap}) + reserve €{s.budget.reserve_monthly} (cap €{s.budget.reserve_cap})",
+        f"Small dips:  {small} (max €{s.small_dips.max_spend_per_cycle}/cycle)",
+        f"Fallback:    {fb}",
+        f"Steep dips:  {steep} (max €{s.steep_dips.max_order}/order)",
+        f"Limits:      €{s.limits.max_order}/order, €{s.limits.max_daily}/day, "
+        f"{s.limits.min_spacing_hours} h spacing",
+        f"Polling:     every {s.prices.poll_interval_seconds} s, {s.prices.confirmation_polls}-poll confirmation",
+        f"Config hash: {s.config_hash}",
+    ])

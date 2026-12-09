@@ -121,6 +121,14 @@ The €60/month is split every month:
 | D45 | A rejected decision is recorded only when its failing check differs from the previous decision for the same trigger/tranche/cycle; approved decisions are always recorded. |
 | D46 | Regular spend today counts filled cost plus the full amount of unresolved orders; steep buys don't count toward it (D21). |
 
+## Telegram rules (2026-12-09, milestone 9)
+
+| ID | Decision |
+|---|---|
+| D47 | Notifications: month allocation, market high set/new high, dip cycle opened, approved (dry-run) purchases, blocked decisions except "awaiting 2nd poll" (`price_confirmed`), price problems (max one per type per hour), start/stop, daily summary on weekdays after 17:45 Berlin. No per-poll messages, no cash amounts or account IDs. |
+| D48 | `/resume` needs `/confirm <6-digit code>` within 5 min; one attempt per code. `/pause` and `/kill` act immediately. `/dryrun` only reports the mode. |
+| D49 | Commands are answered through the same outbox; replies may wait up to ~10 s (long polling between ticks). |
+
 ## Still open
 
 - Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).

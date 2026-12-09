@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 DEFAULT_ENV_PATH = Path(".env")
 
@@ -19,7 +19,8 @@ T212_BASE_URLS = {
     "demo": "https://demo.trading212.com/api/v0",
 }
 
-_KEYS = ("T212_API_KEY", "T212_API_SECRET", "T212_ENV", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+_KEYS = ("T212_API_KEY", "T212_API_SECRET", "T212_ENV", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+         "TELEGRAM_ALLOWED_USER_ID")
 
 
 class CredentialsError(Exception):
@@ -33,7 +34,8 @@ class Credentials(BaseModel):
     t212_api_secret: SecretStr
     t212_env: Literal["live", "demo"]
     telegram_bot_token: SecretStr | None = None
-    telegram_chat_id: str | None = None
+    telegram_chat_id: Annotated[str, Field(pattern=r"^-?\d+$")] | None = None
+    telegram_allowed_user_id: Annotated[str, Field(pattern=r"^\d+$")] | None = None   # defaults to chat id
 
     @property
     def t212_base_url(self) -> str:

@@ -56,7 +56,8 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 7. Ledger + structured event log. **Done** — `ledger.py`, `events.py`.
 8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
    **Done** — `runner.py` (`Bot.tick`), `reports.py`, `backtest.py`; results in `docs/backtest_results.md`.
-9. Telegram notifications + allowlisted commands.
+9. Telegram notifications + allowlisted commands. **Done** — `adapters/telegram.py`, `notifications.py`,
+   `commands.py`.
 10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
 
 ## Commands (from project root, venv in `.venv`)
@@ -70,7 +71,15 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 .venv/Scripts/python -m spyi_bot --run            # dry-run loop until Ctrl+C (single-instance lock)
 .venv/Scripts/python -m spyi_bot --report         # summary report from the database
 .venv/Scripts/python -m spyi_bot.backtest         # synthetic backtest (~2 min); --replay <db> for recorded
+.venv/Scripts/python -m spyi_bot --telegram-setup # list chat/user IDs that messaged the bot
 ```
+
+Telegram: messages go through `notification_outbox` (unique `dedup_key`) and `flush()` with backoff;
+a Telegram failure must never raise into the loop or touch strategy state. Commands
+(`commands.py`) answer only the allowlisted chat + user (`TELEGRAM_CHAT_ID`, optional
+`TELEGRAM_ALLOWED_USER_ID`); others are ignored and logged. Control commands can only pause/kill or
+resume via a one-time `/confirm` code; nothing can enable live mode or change limits from Telegram.
+The update offset persists in `db_meta.telegram_offset`.
 
 Loop (`src/spyi_bot/runner.py`): `Bot.tick` = month allocation → `MarketMonitor.poll_once` → cash →
 `build_snapshot` (all from DB) → `evaluate` → `apply_evaluation`. Evaluation only when the poll observed
