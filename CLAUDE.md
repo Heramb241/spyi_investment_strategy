@@ -46,7 +46,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
    history, rate limits, fractional/min order. **Done** — `docs/t212_api_notes.md`. Instrument is
    `SPYId_EQ` / ISIN `IE00B3YLTY66` (D30). Small follow-ups listed under "Still open" there.
 2. Project skeleton, config file + validation, `.env` loading. **Done.**
-3. SQLite schema + migrations.
+3. SQLite schema + migrations. **Done.**
 4. Read-only broker adapter + external price adapter.
 5. Price validation (freshness, session hours, cross-check) and market-high tracking.
 6. Pure strategy + two-pot budget logic, with full unit tests.
@@ -65,6 +65,13 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 
 Config: `config/settings.toml` (TOML floats parsed as Decimal; unknown keys rejected; v1 refuses
 live mode). Loader: `src/spyi_bot/config.py`. Secrets: `src/spyi_bot/credentials.py` (SecretStr).
+
+Database: `src/spyi_bot/db/`. SQLite file per mode (`data/spyi_dryrun.db`; a DB refuses to open in
+the other mode). Schema changes = **new** numbered file in `db/migrations/` — never edit an applied
+one (checksum check refuses). Money columns are `DECTEXT` (Decimal as text), times `UTCTEXT`
+(aware UTC); floats and naive datetimes are refused. **Never `SUM()` money in SQL** — sum Decimals
+in Python. Ledger, decisions, executions, cycle_tranches are append-only (triggers). Use
+`with transaction(conn):` for multi-row changes.
 
 ## Layout (planned)
 

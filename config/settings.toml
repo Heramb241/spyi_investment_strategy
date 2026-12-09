@@ -7,6 +7,11 @@
 dry_run = true
 live_trading = false
 
+[storage]
+# Dry-run and live use separate database files; the database refuses to open in the other mode.
+database_path = "data/spyi_dryrun.db"
+backup_dir = "data/backups"
+
 [instrument]
 # Pinned by ticker + ISIN + currency (D30). Never look up by shortName "SPYI".
 ticker = "SPYId_EQ"

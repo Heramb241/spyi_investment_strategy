@@ -7,11 +7,13 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
 from spyi_bot.config import DEFAULT_CONFIG_PATH, ConfigError, Settings, load_settings
 from spyi_bot.credentials import DEFAULT_ENV_PATH, CredentialsError, load_credentials
+from spyi_bot.db import DatabaseError, connect
 
 
 def summarize(s: Settings) -> str:
@@ -41,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
     parser.add_argument("--env-file", type=Path, default=DEFAULT_ENV_PATH)
     parser.add_argument("--config-only", action="store_true", help="skip loading credentials")
+    parser.add_argument("--database", type=Path, help="override storage.database_path (tests)")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
         if hasattr(stream, "reconfigure"):
@@ -52,6 +55,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"CONFIG ERROR — bot will not start.\n{e}", file=sys.stderr)
         return 2
     print(summarize(settings))
+
+    mode = "dry_run" if settings.mode.dry_run else "live"
+    db_path = args.database or settings.storage.database_path
+    try:
+        conn = connect(db_path, mode)
+    except (DatabaseError, sqlite3.Error, OSError) as e:
+        print(f"DATABASE ERROR — bot will not start.\n{e}", file=sys.stderr)
+        return 2
+    try:
+        version = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+    finally:
+        conn.close()
+    print(f"Database:    {db_path} ({mode}, schema v{version})")
 
     if args.config_only:
         return 0

@@ -3,6 +3,7 @@
 *.db-*
 *.sqlite
 logs/
+data/
 __pycache__/
 *.pyc
 .venv/
