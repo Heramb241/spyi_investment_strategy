@@ -53,9 +53,22 @@ Rate limits are **per account**. Headers: `x-ratelimit-limit`, `-period`, `-rema
    intent + order history lookup, since there is no client order ID.
 5. **Fees:** read from `fill.walletImpact.taxes[]`.
 
-## Still to verify with the operator's key (read-only)
+## Verified with the operator's key (2026-12-09, `scripts/check_t212.py`, live, read-only)
 
-- [ ] Exact SPYI ticker string, `currencyCode` = EUR, `isin`, `workingScheduleId`.
-- [ ] Which scopes the key has; that order-placing scopes can be left off.
-- [ ] `currentPrice` behaviour outside market hours (frozen? last close?).
+| Item | Result |
+|---|---|
+| Account currency | EUR |
+| **Instrument** | `SPYId_EQ` — "SPDR MSCI All Country World Investable Market (Acc)", ISIN `IE00B3YLTY66`, currency EUR, type ETF, `workingScheduleId` 166 (Deutsche Börse Xetra), `extendedHours` false |
+| ⚠️ Name clash | A **different fund** also has shortName `SPYI`: `SPYIl_EQ`, "Infrastructure Capital S&P 500 Option Income (Dist)", ISIN `IE000SKTEI24`, GBX, LSE. Never select by shortName. |
+| Position | Readable; fractional quantity (44.16…), `currentPrice` 11.518 EUR |
+| Xetra schedule | Today: OPEN 08:00:03 UTC, CLOSE 16:30:00 UTC (09:00–17:30 Berlin) |
+| Scopes present | account, portfolio/positions, metadata |
+| Scopes missing | `history/orders` → 403, `history/transactions` → 403 |
+| `currentPrice` after close | At 19:26 UTC (≈3 h after close) the endpoint **still returns a price** (11.518). So a price is returned outside hours and must not be treated as live — gating on the schedule is required. |
+
+## Still open
+
+- [ ] Re-run during market hours: confirm `currentPrice` moves intra-day (and how often).
+- [ ] Grant the key read-only **history** scopes (orders, transactions). Not needed for dry-run decisions,
+      but needed for the ledger to import real fills/fees and for reconciliation.
 - [ ] Fractional precision and minimum order (needs demo account, v2).

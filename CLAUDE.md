@@ -43,8 +43,8 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 ## Milestones
 
 1. Verify Trading 212 API: auth, Invest account, SPYI ticker/currency, position price, cash,
-   history, rate limits, fractional/min order. Findings: `docs/t212_api_notes.md` (docs part done;
-   key-dependent checks listed there still open).
+   history, rate limits, fractional/min order. **Done** — `docs/t212_api_notes.md`. Instrument is
+   `SPYId_EQ` / ISIN `IE00B3YLTY66` (D30). Small follow-ups listed under "Still open" there.
 2. Project skeleton, config file + validation, `.env` loading.
 3. SQLite schema + migrations.
 4. Read-only broker adapter + external price adapter.

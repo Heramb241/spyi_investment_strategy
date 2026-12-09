@@ -88,6 +88,7 @@ The €60/month is split every month:
 | D27 | Trading 212 has no quote endpoint. **T212 position `currentPrice` is the decision price**; external data seeds the 52-week high and cross-checks (overrides D7's source order). |
 | D28 | Market hours come from T212 `/equity/metadata/exchanges` working schedule, not hard-coded (refines D6). |
 | D29 | Orders (v2) are quantity-based: € amount → quantity at decision time; ledger records actual fill cost. |
+| D30 | Instrument is pinned by **ticker `SPYId_EQ` + ISIN `IE00B3YLTY66` + currency EUR**. At startup all three must match the API, else block. Another ETF shares shortName "SPYI" (`SPYIl_EQ`, GBX) — never look up by shortName. |
 
 ## Still open
 
