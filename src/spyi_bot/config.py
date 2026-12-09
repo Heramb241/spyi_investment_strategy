@@ -44,6 +44,7 @@ class ModeConfig(_Strict):
 class StorageConfig(_Strict):
     database_path: Path
     backup_dir: Path
+    log_dir: Path
 
 
 class InstrumentConfig(_Strict):

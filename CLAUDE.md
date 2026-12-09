@@ -53,7 +53,7 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 5. Price validation (market hours, staleness, jump guard) and market-high tracking. **Done.**
 6. Pure strategy + two-pot budget logic, with full unit tests. **Done** — `strategy/engine.py`
    (`evaluate(Snapshot, Settings) -> Evaluation`), `strategy/budget.py` (monthly pots).
-7. Ledger + structured event log.
+7. Ledger + structured event log. **Done** — `ledger.py`, `events.py`.
 8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
 9. Telegram notifications + allowlisted commands.
 10. *(v2, operator must open)* order submission, lifecycle, reconciliation.
@@ -73,6 +73,14 @@ Strategy (pure, `src/spyi_bot/strategy/`): `formulas.py` (drawdown, trigger pric
 (N-poll confirmation, min gap, never lowers). Service: `src/spyi_bot/market.py` `MarketMonitor.poll_once`
 (no price call when closed; one transaction per poll; optimistic lock via `db/state_repo.py`).
 `initial_market_high` only applies when the instrument row is first created.
+
+Ledger (`src/spyi_bot/ledger.py`): pot balance = Decimal sum of `ledger_entries` per pot. Month
+allocated once per Berlin month (`ensure_month_allocated`). `apply_evaluation` (inside a transaction)
+writes cycle open/close, the decision (repeat rejections failing the same check are skipped), fired
+tranche, and in dry-run a `simulated` order + fill with ledger reservation → release + execution.
+It refuses non-dry-run. Spend/spacing figures come from recorded orders (`buy_stats`).
+Events (`src/spyi_bot/events.py`): `record_event` → `system_events` + rotating `logs/spyi_bot.jsonl`;
+`register_secret` + `redact` keep secrets out of both.
 
 Trading 212 adapter: `src/spyi_bot/adapters/t212.py` — **GET only** (a test fails if POST/PUT/
 PATCH/DELETE or `/orders/` appears). Returns frozen models with Decimal; all failures are `T212Error`

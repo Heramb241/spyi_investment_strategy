@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,6 +9,7 @@ from decimal import Decimal
 
 from spyi_bot.config import Settings
 from spyi_bot.db.connection import transaction, utc_now
+from spyi_bot.events import record_event  # re-exported for callers
 from spyi_bot.strategy.market_high import HighState
 from spyi_bot.strategy.price_validation import PriceTrackState
 
@@ -106,16 +106,4 @@ def insert_observation(
         "INSERT INTO price_observations (instrument_id, source, price, currency, received_at, provider_ts,"
         " market_open, validity, validity_reason) VALUES (?,?,?,?,?,?,?,?,?)",
         (instrument_id, "t212_position", price, currency, received_at, None, int(market_open), validity, reason),
-    ).lastrowid
-
-
-def record_event(
-    conn: sqlite3.Connection, severity: str, component: str, event_type: str,
-    details: dict | None = None, correlation_id: str | None = None,
-) -> int:
-    return conn.execute(
-        "INSERT INTO system_events (created_at, severity, component, correlation_id, event_type, details_json)"
-        " VALUES (?,?,?,?,?,?)",
-        (utc_now(), severity, component, correlation_id, event_type,
-         json.dumps(details, default=str) if details is not None else None),
     ).lastrowid

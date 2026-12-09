@@ -112,6 +112,15 @@ The €60/month is split every month:
 | D41 | Fallback needs a valid price and an open market but no confirmation. Its timer starts at the bot's start if it has never bought. |
 | D42 | A rejected candidate is still returned with every check and the failing reason, for the decision log. |
 
+## Ledger rules (2026-12-09, milestone 7)
+
+| ID | Decision |
+|---|---|
+| D43 | The month's €45/€15 is allocated on the first poll of each Berlin month, including the month the bot starts. The real check that money exists is broker cash at decision time (D15). |
+| D44 | Dry-run fills are simulated at the decision price with zero fees; quantity rounded down to 8 decimals. Real fills (v2) will differ. |
+| D45 | A rejected decision is recorded only when its failing check differs from the previous decision for the same trigger/tranche/cycle; approved decisions are always recorded. |
+| D46 | Regular spend today counts filled cost plus the full amount of unresolved orders; steep buys don't count toward it (D21). |
+
 ## Still open
 
 - Behaviour on SPYI suspension / delisting / ticker change (default: block orders, notify).

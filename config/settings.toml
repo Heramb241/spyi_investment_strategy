@@ -11,6 +11,7 @@ live_trading = false
 # Dry-run and live use separate database files; the database refuses to open in the other mode.
 database_path = "data/spyi_dryrun.db"
 backup_dir = "data/backups"
+log_dir = "logs"                      # rotating JSON-lines event log (the database keeps all events too)
 
 [instrument]
 # Pinned by ticker + ISIN + currency (D30). Never look up by shortName "SPYI".
