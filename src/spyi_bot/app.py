@@ -4,6 +4,7 @@
     python -m spyi_bot --config-only
     python -m spyi_bot --probe    # + live read-only Trading 212 check
     python -m spyi_bot --run      # dry-run loop until Ctrl+C
+    python -m spyi_bot --session  # run today's market session only, exit after the close (Task Scheduler)
     python -m spyi_bot --report   # summary from the database
 """
 
@@ -13,6 +14,7 @@ import argparse
 import sqlite3
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -28,6 +30,7 @@ from spyi_bot.events import record_event, register_secret, setup_logging
 from spyi_bot.market import MarketMonitor
 from spyi_bot.reports import config_summary, summary
 from spyi_bot.runner import AlreadyRunning, Bot, SingleInstanceLock, StopFlag
+from spyi_bot.session import describe_next_open, plan_session
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,6 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe", action="store_true", help="live read-only Trading 212 check (GET only)")
     parser.add_argument("--poll-once", action="store_true", help="one market-data poll, recorded in the database")
     parser.add_argument("--run", action="store_true", help="dry-run loop until Ctrl+C")
+    parser.add_argument("--session", action="store_true",
+                        help="run today's market session only; exit after the close (for Task Scheduler)")
     parser.add_argument("--report", action="store_true", help="print the summary report from the database")
     parser.add_argument("--telegram-setup", action="store_true", help="show chat IDs that messaged the bot")
     args = parser.parse_args(argv)
@@ -84,8 +89,8 @@ def main(argv: list[str] | None = None) -> int:
         return probe(settings, creds)
     if args.poll_once:
         return poll_once(settings, creds, db_path, mode)
-    if args.run:
-        return run(settings, creds, db_path, mode)
+    if args.run or args.session:
+        return run(settings, creds, db_path, mode, session=args.session)
     if args.telegram_setup:
         return telegram_setup(creds)
     return 0
@@ -123,8 +128,9 @@ def telegram_setup(creds) -> int:
     return 0
 
 
-def run(settings: Settings, creds, db_path: Path, mode: str) -> int:
-    """Dry-run loop until Ctrl+C. One tick per poll interval; quiet ticks print nothing."""
+def run(settings: Settings, creds, db_path: Path, mode: str, session: bool = False) -> int:
+    """Dry-run loop until Ctrl+C. One tick per poll interval; quiet ticks print nothing.
+    session=True: only run if the exchange trades today, and exit after the close (D50)."""
     for secret in (creds.t212_api_key.get_secret_value(), creds.t212_api_secret.get_secret_value()):
         register_secret(secret)
     setup_logging(settings.storage.log_dir)
@@ -145,17 +151,53 @@ def run(settings: Settings, creds, db_path: Path, mode: str) -> int:
                 iid = ensure_instrument(conn, settings)
                 bot = Bot(conn, settings, client, iid, info.working_schedule_id)
                 link = make_telegram_link(conn, settings, creds, iid)
+                deadline = None
+                if session:
+                    try:
+                        schedule = client.get_schedule(info.working_schedule_id)
+                    except T212Error as e:
+                        record_event(conn, "error", "app", "session_schedule_failed", {"error": str(e)})
+                        print(f"TRADING 212 ERROR ({type(e).__name__}) — can't read today's schedule.\n{e}",
+                              file=sys.stderr)
+                        return 3
+                    now = utc_now()
+                    plan = plan_session(schedule, now, tz,
+                                        timedelta(minutes=settings.session.exit_after_close_minutes))
+                    day = now.astimezone(tz).date().isoformat()
+                    record_event(conn, "info", "app", "session_plan", {"kind": plan.kind, "detail": plan.detail})
+                    if plan.kind == "unknown":
+                        print(f"SCHEDULE UNKNOWN — not running: {plan.detail}", file=sys.stderr)
+                        if link:
+                            enqueue(conn, f"session_unknown:{day}",
+                                    f"⚠️ Today's market schedule is unclear ({plan.detail}). Bot not started.")
+                            link.flush()
+                        return 3
+                    if plan.kind == "no_session_today":
+                        nxt = describe_next_open(plan, tz)
+                        print(f"No trading session today. Next open {nxt}. Exiting.")
+                        if link:
+                            enqueue(conn, f"no_session:{day}",
+                                    f"📴 No trading session today. Bot starts again for the next open ({nxt}).")
+                            link.flush()
+                        return 0
+                    if plan.kind == "after_close":
+                        print(f"Today's {plan.detail} is over. Next open {describe_next_open(plan, tz)}. Exiting.")
+                        return 0
+                    deadline = plan.exit_at
                 record_event(conn, "info", "app", "started", {"mode": mode, "config_hash": settings.config_hash})
                 started = f"▶️ SPYI bot started in {mode.upper()} mode (config {settings.config_hash})."
+                if deadline:
+                    started += f"\nToday's {plan.detail}; stopping at {deadline.astimezone(tz):%H:%M}."
                 if link:
                     enqueue(conn, f"started:{utc_now().isoformat()}", started)
                     link.flush()
-                print(f"Running in {mode.upper()} — polling every {settings.prices.poll_interval_seconds} s. "
+                until = f" until {deadline.astimezone(tz):%H:%M}" if deadline else ""
+                print(f"Running in {mode.upper()}{until} — polling every {settings.prices.poll_interval_seconds} s. "
                       f"Telegram {'on' if link else 'off'}. Ctrl+C to stop.")
                 last_backup_day = None
                 interval = settings.prices.poll_interval_seconds
                 next_tick = time.monotonic()
-                while not stop.stopped:
+                while not stop.stopped and (deadline is None or utc_now() < deadline):
                     if time.monotonic() >= next_tick:
                         next_tick = time.monotonic() + interval
                         try:
@@ -177,17 +219,28 @@ def run(settings: Settings, creds, db_path: Path, mode: str) -> int:
                             backup(conn, settings.storage.backup_dir)
                             last_backup_day = today
                     remaining = max(0.0, next_tick - time.monotonic())
+                    if deadline is not None:
+                        remaining = max(0.0, min(remaining, (deadline - utc_now()).total_seconds()))
                     if link:
                         # Long-poll for commands while waiting; short timeout keeps Ctrl+C responsive.
                         if not link.poll_commands(int(min(10, remaining))):
                             stop.wait(min(10, remaining))
                     else:
                         stop.wait(remaining)
-                record_event(conn, "info", "app", "stopped", {})
-                if link:
-                    enqueue(conn, f"stopped:{utc_now().isoformat()}", "⏹ SPYI bot stopped.")
-                    link.flush()
-                print("Stopped cleanly.")
+                record_event(conn, "info", "app", "stopped", {"session_end": not stop.stopped and deadline is not None})
+                if not stop.stopped and deadline is not None:
+                    nxt = describe_next_open(plan, tz)
+                    if link:
+                        maybe_daily_summary(conn, settings, iid, utc_now(), force=True)
+                        enqueue(conn, f"session_end:{day}", f"🌙 Market closed. Bot stopped for today; "
+                                f"Task Scheduler starts it again for the next open ({nxt}).")
+                        link.flush()
+                    print(f"Session over. Next open {nxt}. Stopped cleanly.")
+                else:
+                    if link:
+                        enqueue(conn, f"stopped:{utc_now().isoformat()}", "⏹ SPYI bot stopped.")
+                        link.flush()
+                    print("Stopped cleanly.")
             finally:
                 conn.close()
     except AlreadyRunning as e:

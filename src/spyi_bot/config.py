@@ -52,6 +52,10 @@ class TelegramConfig(_Strict):
     resume_confirmation_minutes: Annotated[int, Field(ge=1, le=60)]
 
 
+class SessionConfig(_Strict):
+    exit_after_close_minutes: Annotated[int, Field(ge=0, le=240)]
+
+
 class InstrumentConfig(_Strict):
     ticker: Annotated[str, Field(min_length=1)]
     isin: Annotated[str, Field(pattern=r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")]
@@ -151,6 +155,7 @@ class Settings(_Strict):
     mode: ModeConfig
     storage: StorageConfig
     telegram: TelegramConfig
+    session: SessionConfig
     instrument: InstrumentConfig
     prices: PricesConfig
     budget: BudgetConfig
