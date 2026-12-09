@@ -138,6 +138,12 @@ all buys:
     no unresolved order for SPYId_EQ
 ```
 
+## 8b. One purchase per poll (D37)
+
+Candidates in priority order — **steep dip → small dip → fallback** — each the lowest unfired
+tranche of its kind. All checks run on each; the first candidate passing all of them is approved.
+Steep buys are 12 h apart from other steep buys (D40). Amounts are never shrunk (D39).
+
 ## 9. Monthly pots (1st of month, Europe/Berlin)
 
 ```

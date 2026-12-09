@@ -51,7 +51,8 @@ rule-based buys from a €60/month budget, keeps an auditable ledger, and report
 3. SQLite schema + migrations. **Done.**
 4. Read-only Trading 212 adapter (positions price, cash, schedule, instrument check). **Done.**
 5. Price validation (market hours, staleness, jump guard) and market-high tracking. **Done.**
-6. Pure strategy + two-pot budget logic, with full unit tests.
+6. Pure strategy + two-pot budget logic, with full unit tests. **Done** — `strategy/engine.py`
+   (`evaluate(Snapshot, Settings) -> Evaluation`), `strategy/budget.py` (monthly pots).
 7. Ledger + structured event log.
 8. Dry-run loop + reports; backtest on recorded + synthetic prices vs plain weekly buying (D36).
 9. Telegram notifications + allowlisted commands.

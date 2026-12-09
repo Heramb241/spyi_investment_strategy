@@ -109,7 +109,6 @@ class SmallDipTranche(_Strict):
 
 
 class SmallDipsConfig(_Strict):
-    catch_up: bool
     max_spend_per_cycle: PositiveMoney
     tranches: Annotated[list[SmallDipTranche], Field(min_length=1)]
 

@@ -44,8 +44,8 @@ max_daily = 15
 min_spacing_hours = 12
 
 [small_dips]
-# Regular pot. Each tranche fires once per dip cycle (D16-D22).
-catch_up = true                       # skipped tranches may fire later if price still at/below threshold
+# Regular pot. Each tranche fires once per dip cycle (D16-D22). Skipped tranches catch up later
+# (lowest unfired first) only if the price is still at/below their threshold (D22).
 max_spend_per_cycle = 15
 tranches = [
     { drawdown_pct = 1, amount = 5 },
